@@ -8,6 +8,7 @@ from app.core.authorization import (
 from app.db.session import get_db
 from app.models import User
 from app.schemas.transfers import (
+    TransferAssignDriver,
     TransferCancellationDecision,
     TransferCancellationRequest,
     TransferCreate,
@@ -18,6 +19,7 @@ from app.schemas.transfers import (
     TransferStatusHistoryItem,
 )
 from app.services.transfers import (
+    assign_driver,
     confirm_receipt,
     create_transfer,
     decide_cancellation,
@@ -27,6 +29,7 @@ from app.services.transfers import (
     list_transfers,
     request_cancellation,
     resolve_dispute,
+    unassign_driver,
 )
 
 router = APIRouter(tags=["transfers"])
@@ -164,4 +167,25 @@ def dispute_resolution(
     db: Session = Depends(get_db),
 ) -> dict:
     transfer = resolve_dispute(db, actor=user, transfer_id=transfer_id, payload=payload)
+    return {"success": True, "data": _item(transfer)}
+
+
+@router.post("/transfers/{transfer_id}/assign-driver")
+def assign_driver_to_transfer(
+    transfer_id: int,
+    payload: TransferAssignDriver,
+    user: User = Depends(require_college_representative),
+    db: Session = Depends(get_db),
+) -> dict:
+    transfer = assign_driver(db, actor=user, transfer_id=transfer_id, driver_id=payload.driver_id)
+    return {"success": True, "data": _item(transfer)}
+
+
+@router.delete("/transfers/{transfer_id}/assign-driver")
+def remove_driver_from_transfer(
+    transfer_id: int,
+    user: User = Depends(require_college_representative),
+    db: Session = Depends(get_db),
+) -> dict:
+    transfer = unassign_driver(db, actor=user, transfer_id=transfer_id)
     return {"success": True, "data": _item(transfer)}

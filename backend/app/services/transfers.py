@@ -293,7 +293,6 @@ def create_transfer(
         db.rollback()
         raise
 
-
 def get_transfer(db: Session, *, actor: User, transfer_id: int) -> Transfer:
     transfer = _get_transfer(db, transfer_id)
     if actor.role == "platform_admin":
@@ -302,6 +301,8 @@ def get_transfer(db: Session, *, actor: User, transfer_id: int) -> Transfer:
         transfer.source_college_id,
         transfer.destination_college_id,
     ):
+        return transfer
+    if actor.role == "driver" and transfer.assigned_driver_user_id == actor.id:
         return transfer
     raise APIError(404, "not_found", "Transfer not found.")
 
@@ -328,6 +329,8 @@ def list_transfers(
                 Transfer.destination_college_id == actor.college_id,
             )
         )
+    elif actor.role == "driver":
+        query = query.where(Transfer.assigned_driver_user_id == actor.id)
     else:
         raise APIError(403, "forbidden", "Unauthorized to view transfers.")
 
@@ -406,7 +409,6 @@ def dispatch_transfer(
     except Exception:
         db.rollback()
         raise
-
 
 def confirm_receipt(
     db: Session, *, actor: User, transfer_id: int, payload: TransferReceipt
@@ -506,7 +508,6 @@ def confirm_receipt(
         db.rollback()
         raise
 
-
 def resolve_dispute(
     db: Session, *, actor: User, transfer_id: int, payload: TransferDisputeResolution
 ) -> Transfer:
@@ -573,7 +574,6 @@ def resolve_dispute(
         db.rollback()
         raise
 
-
 def request_cancellation(
     db: Session, *, actor: User, transfer_id: int, payload: TransferCancellationRequest
 ) -> Transfer:
@@ -632,7 +632,6 @@ def request_cancellation(
     except Exception:
         db.rollback()
         raise
-
 
 def decide_cancellation(
     db: Session, *, actor: User, transfer_id: int, payload: TransferCancellationDecision
@@ -741,7 +740,6 @@ def decide_cancellation(
         db.rollback()
         raise
 
-
 def _check_and_update_request_completion(db: Session, request_id: int) -> None:
     request = db.get(Request, request_id)
     if request is None or request.status in ("completed", "rejected", "cancelled"):
@@ -800,3 +798,287 @@ def _check_and_update_request_completion(db: Session, request_id: int) -> None:
     now = _now()
     request.status = "completed"
     request.updated_at = now
+
+
+def assign_driver(
+    db: Session, *, actor: User, transfer_id: int, driver_id: int
+) -> Transfer:
+    _begin_immediate(db)
+    try:
+        current = _actor(db, actor, verified=True)
+        transfer = _get_transfer(db, transfer_id)
+
+        if current.role != "college_representative" or current.college_id != transfer.source_college_id:
+            _rollback_error(
+                db,
+                403,
+                "forbidden",
+                "Only the source college representative can assign a driver to this transfer.",
+            )
+
+        if transfer.status != "preparing":
+            _rollback_error(
+                db,
+                409,
+                "invalid_transfer_state",
+                f"Drivers can only be assigned to preparing transfers; current status is '{transfer.status}'.",
+            )
+
+        driver = db.get(User, driver_id)
+        if driver is None or driver.role != "driver" or driver.college_id != current.college_id:
+            _rollback_error(
+                db,
+                404,
+                "not_found",
+                "Driver not found in your college.",
+            )
+
+        if not driver.is_active:
+            _rollback_error(
+                db,
+                409,
+                "driver_inactive",
+                "Inactive drivers cannot be assigned to transfers.",
+            )
+
+        if transfer.assigned_driver_user_id == driver.id:
+            db.rollback()
+            return transfer
+
+        is_reassignment = transfer.assigned_driver_user_id is not None
+        transfer.assigned_driver_user_id = driver.id
+        now = _now()
+
+        note = (
+            f"Driver reassigned to: {driver.name} (ID: {driver.id})."
+            if is_reassignment
+            else f"Driver assigned: {driver.name} (ID: {driver.id})."
+        )
+        history = TransferStatusHistory(
+            transfer_id=transfer.id,
+            changed_by_user_id=current.id,
+            actor_type="user",
+            previous_status="preparing",
+            new_status="preparing",
+            notes=note,
+            changed_at=now,
+        )
+        db.add(history)
+        db.commit()
+        db.refresh(transfer)
+        return transfer
+    except Exception:
+        db.rollback()
+        raise
+
+def unassign_driver(
+    db: Session, *, actor: User, transfer_id: int
+) -> Transfer:
+    _begin_immediate(db)
+    try:
+        current = _actor(db, actor, verified=True)
+        transfer = _get_transfer(db, transfer_id)
+
+        if current.role != "college_representative" or current.college_id != transfer.source_college_id:
+            _rollback_error(
+                db,
+                403,
+                "forbidden",
+                "Only the source college representative can remove driver assignment from this transfer.",
+            )
+
+        if transfer.status != "preparing":
+            _rollback_error(
+                db,
+                409,
+                "invalid_transfer_state",
+                f"Driver assignment can only be removed from preparing transfers; current status is '{transfer.status}'.",
+            )
+
+        if transfer.assigned_driver_user_id is None:
+            db.rollback()
+            return transfer
+
+        transfer.assigned_driver_user_id = None
+        now = _now()
+        history = TransferStatusHistory(
+            transfer_id=transfer.id,
+            changed_by_user_id=current.id,
+            actor_type="user",
+            previous_status="preparing",
+            new_status="preparing",
+            notes="Driver assignment removed.",
+            changed_at=now,
+        )
+        db.add(history)
+        db.commit()
+        db.refresh(transfer)
+        return transfer
+    except Exception:
+        db.rollback()
+        raise
+
+def list_driver_transfers(
+    db: Session,
+    *,
+    driver: User,
+    status: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> tuple[list[Transfer], int]:
+    current = db.get(User, driver.id)
+    if current is None or not current.is_active or current.role != "driver":
+        raise APIError(403, "forbidden", "Active driver access is required.")
+
+    if page < 1 or page_size < 1 or page_size > 100:
+        raise APIError(422, "invalid_pagination", "Invalid pagination parameters.")
+
+    query = (
+        select(Transfer)
+        .options(
+            joinedload(Transfer.request).joinedload(Request.resource),
+            joinedload(Transfer.resource),
+            joinedload(Transfer.source_college),
+            joinedload(Transfer.destination_college),
+        )
+        .where(Transfer.assigned_driver_user_id == current.id)
+        .order_by(Transfer.created_at.desc(), Transfer.id.desc())
+    )
+    if status is not None:
+        query = query.where(Transfer.status == status)
+
+    count_query = select(func.count()).select_from(query.order_by(None).subquery())
+    total = db.scalar(count_query) or 0
+    items = list(db.scalars(query.offset((page - 1) * page_size).limit(page_size)).all())
+    return items, total
+
+
+def get_driver_transfer(
+    db: Session, *, driver: User, transfer_id: int
+) -> Transfer:
+    current = db.get(User, driver.id)
+    if current is None or not current.is_active or current.role != "driver":
+        raise APIError(403, "forbidden", "Active driver access is required.")
+
+    transfer = db.scalar(
+        select(Transfer)
+        .options(
+            joinedload(Transfer.request).joinedload(Request.resource),
+            joinedload(Transfer.resource),
+            joinedload(Transfer.source_college),
+            joinedload(Transfer.destination_college),
+        )
+        .where(Transfer.id == transfer_id)
+    )
+    if transfer is None or transfer.assigned_driver_user_id != current.id:
+        raise APIError(404, "not_found", "Transfer not found or not assigned to you.")
+
+    return transfer
+
+
+def driver_confirm_pickup(
+    db: Session, *, driver: User, transfer_id: int, notes: str | None = None
+) -> Transfer:
+    _begin_immediate(db)
+    try:
+        current = db.get(User, driver.id)
+        if current is None or not current.is_active or current.role != "driver":
+            _rollback_error(db, 403, "forbidden", "Active driver access is required.")
+
+        transfer = _get_transfer(db, transfer_id)
+        if transfer.assigned_driver_user_id != current.id:
+            _rollback_error(db, 404, "not_found", "Transfer not assigned to you.")
+
+        if transfer.status != "preparing":
+            _rollback_error(
+                db,
+                409,
+                "invalid_transfer_state",
+                f"Only preparing transfers can be picked up; current status is '{transfer.status}'.",
+            )
+
+        now = _now()
+        transfer.status = "dispatched"
+        transfer.dispatched_by_user_id = current.id
+        transfer.pickup_or_delivery_date = now
+
+        pickup_note = notes.strip() if notes and notes.strip() else f"Picked up by driver {current.name}."
+        if transfer.dispatch_notes:
+            transfer.dispatch_notes = f"{transfer.dispatch_notes} | {pickup_note}"
+        else:
+            transfer.dispatch_notes = pickup_note
+
+        history = TransferStatusHistory(
+            transfer_id=transfer.id,
+            changed_by_user_id=current.id,
+            actor_type="user",
+            previous_status="preparing",
+            new_status="dispatched",
+            notes=pickup_note,
+            changed_at=now,
+        )
+        db.add(history)
+        db.commit()
+        db.refresh(transfer)
+        return transfer
+    except Exception:
+        db.rollback()
+        raise
+
+def driver_confirm_delivery(
+    db: Session, *, driver: User, transfer_id: int, notes: str | None = None
+) -> Transfer:
+    _begin_immediate(db)
+    try:
+        current = db.get(User, driver.id)
+        if current is None or not current.is_active or current.role != "driver":
+            _rollback_error(db, 403, "forbidden", "Active driver access is required.")
+
+        transfer = _get_transfer(db, transfer_id)
+        if transfer.assigned_driver_user_id != current.id:
+            _rollback_error(db, 404, "not_found", "Transfer not assigned to you.")
+
+        if transfer.status != "dispatched":
+            _rollback_error(
+                db,
+                409,
+                "invalid_transfer_state",
+                f"Only dispatched transfers can have delivery confirmed; current status is '{transfer.status}'.",
+            )
+
+        # Check for duplicate delivery confirmation by driver
+        existing_delivery = db.scalar(
+            select(TransferStatusHistory).where(
+                TransferStatusHistory.transfer_id == transfer.id,
+                TransferStatusHistory.changed_by_user_id == current.id,
+                TransferStatusHistory.previous_status == "dispatched",
+                TransferStatusHistory.new_status == "dispatched",
+            )
+        )
+        if existing_delivery is not None:
+            _rollback_error(
+                db,
+                409,
+                "already_confirmed",
+                "Delivery arrival has already been confirmed for this transfer.",
+            )
+
+        now = _now()
+        delivery_note = notes.strip() if notes and notes.strip() else f"Delivery arrival confirmed by driver {current.name}. Awaiting destination college receipt inspection."
+
+        history = TransferStatusHistory(
+            transfer_id=transfer.id,
+            changed_by_user_id=current.id,
+            actor_type="user",
+            previous_status="dispatched",
+            new_status="dispatched",
+            notes=delivery_note,
+            changed_at=now,
+        )
+        db.add(history)
+        db.commit()
+        db.refresh(transfer)
+        return transfer
+    except Exception:
+        db.rollback()
+        raise

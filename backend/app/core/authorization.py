@@ -51,6 +51,12 @@ def require_college_representative(user: User = Depends(get_current_user)) -> Us
     return user
 
 
+def require_driver(user: User = Depends(get_current_user)) -> User:
+    if user.role != "driver" or user.college_id is None:
+        raise HTTPException(status_code=403, detail="Driver access is required.")
+    return user
+
+
 def require_verified_college(db: Session, college_id: int) -> College:
     """Reusable eligibility guard for later transactional business services."""
     college = db.get(College, college_id)

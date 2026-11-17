@@ -27,7 +27,7 @@ def normalize_email(email: str) -> str:
 
 
 def safe_user(user: User) -> dict[str, object]:
-    return {"id": user.id, "name": user.name, "email": user.email,
+    return {"id": user.id, "name": user.name, "email": user.email, "phone": getattr(user, "phone", None),
             "role": user.role, "college_id": user.college_id, "is_active": user.is_active}
 
 

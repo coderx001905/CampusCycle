@@ -34,6 +34,7 @@ import { MyRequestsView } from './pages/MyRequestsView';
 import { InventoryView } from './pages/InventoryView';
 import { TransfersView } from './pages/TransfersView';
 import { AnalyticsView } from './pages/AnalyticsView';
+import { DriverDashboardView } from './pages/DriverDashboardView';
 import { CollegeVerificationView } from './components/admin/CollegeVerificationView';
 import { DisputeManagementView } from './components/admin/DisputeManagementView';
 import { CollegeSettingsView } from './components/settings/CollegeSettingsView';
@@ -42,7 +43,7 @@ import { RegisterModal } from './components/auth/RegisterModal';
 import { NotificationToast } from './components/common/NotificationToast';
 
 export function App() {
-  const { user, college, isAuthenticated, isPlatformAdmin, isCollegeRep, logout } = useAuth();
+  const { user, college, isAuthenticated, isPlatformAdmin, isCollegeRep, isDriver, logout } = useAuth();
 
   const [activePage, setActivePage] = useState('Overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -70,6 +71,12 @@ export function App() {
     localStorage.setItem('theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 
+  useEffect(() => {
+    if (isDriver && activePage === 'Overview') {
+      setActivePage('Deliveries');
+    }
+  }, [isDriver, activePage]);
+
   const navigateTo = (page) => {
     setActivePage(page);
     setMobileMenuOpen(false);
@@ -90,6 +97,12 @@ export function App() {
 
   // Dynamic Navigation based on authentication role
   const navigation = useMemo(() => {
+    if (isDriver) {
+      return [
+        { label: 'Deliveries', icon: Truck, section: 'LOGISTICS' },
+      ];
+    }
+
     if (isPlatformAdmin) {
       return [
         { label: 'Overview', icon: LayoutDashboard, section: 'WORKSPACE' },
@@ -110,7 +123,7 @@ export function App() {
       { label: 'Transfers', icon: Truck, section: 'MANAGEMENT' },
       { label: 'Analytics', icon: ChartNoAxesCombined, section: 'MANAGEMENT' },
     ];
-  }, [isPlatformAdmin]);
+  }, [isPlatformAdmin, isDriver]);
 
   const userInitials = user?.name
     ? user.name
@@ -464,7 +477,9 @@ export function App() {
 
           {/* Main Application Body */}
           <main className="mx-auto max-w-[1500px] w-full flex-1 px-4 py-7 sm:px-7 lg:px-9 lg:py-8">
-            {activePage === 'Overview' ? (
+            {isDriver || activePage === 'Deliveries' ? (
+              <DriverDashboardView onShowToast={setToast} />
+            ) : activePage === 'Overview' ? (
               <DashboardView
                 onNavigate={navigateTo}
                 onOpenLogin={() => setLoginOpen(true)}

@@ -21,6 +21,7 @@ class Transfer(Base):
         Index("ix_transfers_request_id_transfer_leg_status", "request_id", "transfer_leg", "status"),
         Index("ix_transfers_source_college_id_status", "source_college_id", "status"),
         Index("ix_transfers_destination_college_id_status", "destination_college_id", "status"),
+        Index("ix_transfers_assigned_driver_user_id_status", "assigned_driver_user_id", "status"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -40,6 +41,7 @@ class Transfer(Base):
     dispute_resolved_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     dispute_resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    assigned_driver_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     dispatched_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     received_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     pickup_or_delivery_date: Mapped[datetime | None] = mapped_column(UTCDateTime())
@@ -64,6 +66,7 @@ class Transfer(Base):
     replacement_transfers: Mapped[list["Transfer"]] = relationship(back_populates="replacement_for", foreign_keys=[replacement_for_transfer_id])
     dispute_resolved_by: Mapped["User | None"] = relationship(back_populates="dispute_reviews", foreign_keys=[dispute_resolved_by_user_id])
     created_by: Mapped["User"] = relationship(back_populates="created_transfers", foreign_keys=[created_by_user_id])
+    assigned_driver: Mapped["User | None"] = relationship(back_populates="assigned_transfers", foreign_keys=[assigned_driver_user_id])
     dispatched_by: Mapped["User | None"] = relationship(back_populates="dispatched_transfers", foreign_keys=[dispatched_by_user_id])
     received_by: Mapped["User | None"] = relationship(back_populates="received_transfers", foreign_keys=[received_by_user_id])
     cancellation_requested_by: Mapped["User | None"] = relationship(back_populates="cancellation_requests", foreign_keys=[cancellation_requested_by_user_id])

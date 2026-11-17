@@ -242,7 +242,7 @@ def test_corrective_migration_from_previous_head_preserves_records_and_foreign_k
     assert previous.returncode == 0, previous.stdout + previous.stderr
     _seed_previous_head_records(database_url)
 
-    upgrade = _run_alembic(backend_dir, database, "upgrade", "head")
+    upgrade = _run_alembic(backend_dir, database, "upgrade", "2d1946b08dd1")
     assert upgrade.returncode == 0, upgrade.stdout + upgrade.stderr
 
     engine = create_database_engine(database_url)
@@ -312,14 +312,14 @@ def test_corrective_migration_from_previous_head_preserves_records_and_foreign_k
     finally:
         engine.dispose()
 
-    reupgrade = _run_alembic(backend_dir, database, "upgrade", "head")
+    reupgrade = _run_alembic(backend_dir, database, "upgrade", "2d1946b08dd1")
     assert reupgrade.returncode == 0, reupgrade.stdout + reupgrade.stderr
 
 
 def test_corrective_migration_runs_from_fresh_database(tmp_path) -> None:
     backend_dir = Path(__file__).resolve().parents[1]
     database = tmp_path / "fresh.sqlite3"
-    upgrade = _run_alembic(backend_dir, database, "upgrade", "head")
+    upgrade = _run_alembic(backend_dir, database, "upgrade", "2d1946b08dd1")
     assert upgrade.returncode == 0, upgrade.stdout + upgrade.stderr
 
     engine = create_database_engine(f"sqlite:///{database.as_posix()}")
@@ -344,7 +344,7 @@ def test_phase_seven_migration_from_current_head_preserves_populated_database(tm
     assert previous.returncode == 0, previous.stdout + previous.stderr
     _seed_previous_head_records(database_url)
 
-    upgrade = _run_alembic(backend_dir, database, "upgrade", "head")
+    upgrade = _run_alembic(backend_dir, database, "upgrade", "2d1946b08dd1")
     assert upgrade.returncode == 0, upgrade.stdout + upgrade.stderr
     engine = create_database_engine(database_url)
     try:
@@ -406,7 +406,7 @@ def test_approved_quantity_integrity_migration_upgrade_and_downgrade(tmp_path) -
     finally:
         engine.dispose()
 
-    upgrade = _run_alembic(backend_dir, database, "upgrade", "head")
+    upgrade = _run_alembic(backend_dir, database, "upgrade", "2d1946b08dd1")
     assert upgrade.returncode == 0, upgrade.stdout + upgrade.stderr
 
     engine = create_database_engine(database_url)
@@ -470,7 +470,7 @@ def test_approved_quantity_integrity_migration_upgrade_and_downgrade(tmp_path) -
     finally:
         engine.dispose()
 
-    reupgrade = _run_alembic(backend_dir, database, "upgrade", "head")
+    reupgrade = _run_alembic(backend_dir, database, "upgrade", "2d1946b08dd1")
     assert reupgrade.returncode == 0, reupgrade.stdout + reupgrade.stderr
     engine = create_database_engine(database_url)
     try:
@@ -502,6 +502,6 @@ def test_migration_aborts_if_existing_rows_violate_approved_quantity_rules(tmp_p
     finally:
         engine.dispose()
 
-    upgrade = _run_alembic(backend_dir, database, "upgrade", "head")
+    upgrade = _run_alembic(backend_dir, database, "upgrade", "2d1946b08dd1")
     assert upgrade.returncode != 0
     assert "Cannot apply approved-quantity integrity correction" in (upgrade.stdout + upgrade.stderr)

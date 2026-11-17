@@ -7,11 +7,13 @@ import {
   AlertTriangle,
   Loader2,
   Calendar,
+  Truck,
 } from 'lucide-react';
 import { transfersApi } from '../api/transfers';
 import { useAuth } from '../context/AuthContext';
 import { ReceiptModal } from '../components/modals/ReceiptModal';
 import { TransferHistoryModal } from '../components/modals/TransferHistoryModal';
+import { DriverAssignmentModal } from '../components/modals/DriverAssignmentModal';
 
 export const TransfersView = ({ onShowToast, onNavigate }) => {
   const { college, isAuthenticated, isPlatformAdmin } = useAuth();
@@ -24,6 +26,7 @@ export const TransfersView = ({ onShowToast, onNavigate }) => {
   // Modals & Action States
   const [receiptModalTransfer, setReceiptModalTransfer] = useState(null);
   const [historyTransferId, setHistoryTransferId] = useState(null);
+  const [assignDriverModalTransfer, setAssignDriverModalTransfer] = useState(null);
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
   const fetchTransfers = useCallback(async () => {
@@ -195,6 +198,11 @@ export const TransfersView = ({ onShowToast, onNavigate }) => {
                       >
                         {t.status.replace('_', ' ')}
                       </span>
+                      {t.assigned_driver_user_id && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800 flex items-center gap-1">
+                          <Truck size={10} /> Driver #{t.assigned_driver_user_id}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
@@ -241,8 +249,20 @@ export const TransfersView = ({ onShowToast, onNavigate }) => {
                       <History size={16} />
                     </button>
 
+                    {/* Driver Assignment for Sender */}
+                    {isSender && (t.status === 'preparing' || t.status === 'pending_dispatch') && (
+                      <button
+                        onClick={() => setAssignDriverModalTransfer(t)}
+                        className="py-1.5 px-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"
+                        title="Assign or reassign driver"
+                      >
+                        <Truck size={13} />
+                        <span>{t.assigned_driver_user_id ? 'Reassign Driver' : 'Assign Driver'}</span>
+                      </button>
+                    )}
+
                     {/* Dispatch action for sender */}
-                    {(isSender || isPlatformAdmin) && t.status === 'pending_dispatch' && (
+                    {(isSender || isPlatformAdmin) && (t.status === 'preparing' || t.status === 'pending_dispatch') && (
                       <button
                         onClick={() => handleDispatch(t.id)}
                         disabled={actionLoadingId === t.id}
@@ -258,7 +278,7 @@ export const TransfersView = ({ onShowToast, onNavigate }) => {
                     )}
 
                     {/* Receipt inspection action for receiver */}
-                    {(isReceiver || isPlatformAdmin) && (t.status === 'in_transit' || t.status === 'delivered') && (
+                    {(isReceiver || isPlatformAdmin) && (t.status === 'dispatched' || t.status === 'in_transit' || t.status === 'delivered') && (
                       <button
                         onClick={() => setReceiptModalTransfer(t)}
                         className="py-1.5 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition"
@@ -301,6 +321,17 @@ export const TransfersView = ({ onShowToast, onNavigate }) => {
           isOpen={true}
           transferId={historyTransferId}
           onClose={() => setHistoryTransferId(null)}
+        />
+      )}
+
+      {/* Driver Assignment Modal */}
+      {assignDriverModalTransfer && (
+        <DriverAssignmentModal
+          transfer={assignDriverModalTransfer}
+          isOpen={Boolean(assignDriverModalTransfer)}
+          onClose={() => setAssignDriverModalTransfer(null)}
+          onSuccess={fetchTransfers}
+          onShowToast={onShowToast}
         />
       )}
     </div>

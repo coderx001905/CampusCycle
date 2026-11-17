@@ -113,6 +113,7 @@ export const AuthProvider = ({ children }) => {
     refreshUser: initAuth,
     isPlatformAdmin: user?.role === 'platform_admin',
     isCollegeRep: user?.role === 'college_representative',
+    isDriver: user?.role === 'driver',
     isVerifiedCollege: college?.verification_status === 'verified',
     isPendingCollege: college?.verification_status === 'pending',
     isRejectedCollege: college?.verification_status === 'rejected',

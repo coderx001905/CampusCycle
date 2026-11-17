@@ -45,6 +45,14 @@ class TransferCancellationDecision(InputModel):
     decision: Literal["approved", "rejected"]
 
 
+class TransferAssignDriver(InputModel):
+    driver_id: int = Field(gt=0)
+
+
+class DriverConfirmation(InputModel):
+    notes: Annotated[str, StringConstraints(max_length=5000)] | None = None
+
+
 class TransferStatusHistoryItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -78,6 +86,7 @@ class TransferItem(BaseModel):
     dispute_resolved_by_user_id: int | None
     dispute_resolved_at: datetime | None
     created_by_user_id: int
+    assigned_driver_user_id: int | None = None
     dispatched_by_user_id: int | None
     received_by_user_id: int | None
     pickup_or_delivery_date: datetime | None

@@ -14,6 +14,7 @@
 - **Phase 9 – Frontend-Backend Integration: COMPLETED**
 - **Phase 10 – Analytics Integration: COMPLETED**
 - **Phase 11 – Docker Deployment: COMPLETED**
+- **Phase 12 – Driver Management & Assignment: COMPLETED**
 
 ### Current Completion Boundary
 
@@ -21,7 +22,7 @@ Phase 1 is complete as a frontend prototype. It uses demonstration data and loca
 
 Phase 2 is complete as a design deliverable. System architecture, database design, detailed schema, API specifications and design decisions have been reviewed and approved.
 
-The backend foundation and SQLite connection/session infrastructure are implemented. Liveness and database readiness are separate checks. Phase 4 implements the approved seven SQLAlchemy models, constraints, indexes, and Alembic migrations. The initial Phase 4 migrations were applied to the existing Docker database after a read-only check confirmed it had no schema objects. The targeted exchange-request correction was tested locally and independently approved; that correction did not access or modify the persistent Docker database. Phase 5 implements authentication, college onboarding, account management, and authorization on the existing schema. Phase 6 implements resource listing management, owner-scoped inventory reads, and local image handling without schema changes. Phase 7 request, approval, reservation, purchase-confirmation, and pre-transfer cancellation workflows, along with approved-quantity and resource-type integrity enforcement, are implemented and verified. Phase 8 logistics and transfer tracking—including partial transfer creation, transfer quantity validation, dispatch, receipt confirmation with good/damaged/missing quantities, status history audit logging, pre-dispatch and post-dispatch cancellation review, Platform Admin dispute resolution, replacement workflows, inventory accounting invariants, and request aggregate completion rules—are fully implemented and verified on isolated test databases. Phase 9 completes full frontend-backend integration across authentication, user management, marketplace listings, request workflows, live inventory levels, transfer shipments, receipt inspections, and Platform Admin management. Phase 10 implements database-driven analytics APIs (`/analytics/summary`, `/analytics/categories`, `/analytics/requests`, `/analytics/transfers`, `/analytics/colleges`) with strict college scoping for representatives and global scope for Platform Admin, connects live summary metrics to the dashboard, and delivers the full-featured reactive `AnalyticsView` replacing prototype demonstration data. All 223 backend tests and 13 frontend tests pass cleanly with zero new database tables, zero schema migrations, and 7 approved tables preserved. Phase 11 completes full Docker deployment with multi-stage frontend build (Node 20 + Nginx 1.27), Python 3.12 FastAPI backend running as non-root UID 10001, automated startup database migrations via entrypoint script, Nginx reverse proxy routing `/api/` to backend with SPA fallback, and verified SQLite database and image persistence on named volume `campuscycle_data` across container restarts and recreation cycles. Phase 12 remains upcoming for final testing, documentation, and repository finalization.
+The backend foundation and SQLite connection/session infrastructure are implemented. Liveness and database readiness are separate checks. Phase 4 implements the approved seven SQLAlchemy models, constraints, indexes, and Alembic migrations. The initial Phase 4 migrations were applied to the existing Docker database after a read-only check confirmed it had no schema objects. The targeted exchange-request correction was tested locally and independently approved; that correction did not access or modify the persistent Docker database. Phase 5 implements authentication, college onboarding, account management, and authorization on the existing schema. Phase 6 implements resource listing management, owner-scoped inventory reads, and local image handling without schema changes. Phase 7 request, approval, reservation, purchase-confirmation, and pre-transfer cancellation workflows, along with approved-quantity and resource-type integrity enforcement, are implemented and verified. Phase 8 logistics and transfer tracking—including partial transfer creation, transfer quantity validation, dispatch, receipt confirmation with good/damaged/missing quantities, status history audit logging, pre-dispatch and post-dispatch cancellation review, Platform Admin dispute resolution, replacement workflows, inventory accounting invariants, and request aggregate completion rules—are fully implemented and verified on isolated test databases. Phase 9 completes full frontend-backend integration across authentication, user management, marketplace listings, request workflows, live inventory levels, transfer shipments, receipt inspections, and Platform Admin management. Phase 10 implements database-driven analytics APIs (`/analytics/summary`, `/analytics/categories`, `/analytics/requests`, `/analytics/transfers`, `/analytics/colleges`) with strict college scoping for representatives and global scope for Platform Admin, connects live summary metrics to the dashboard, and delivers the full-featured reactive `AnalyticsView` replacing prototype demonstration data. Phase 11 completes full Docker deployment with multi-stage frontend build (Node 20 + Nginx 1.27), Python 3.12 FastAPI backend running as non-root UID 10001, automated startup database migrations via entrypoint script, Nginx reverse proxy routing `/api/` to backend with SPA fallback, and verified SQLite database and image persistence on named volume `campuscycle_data` across container restarts and recreation cycles. Phase 12 implements driver management, driver assignment to eligible transfers, driver account activation/deactivation, driver operations for pickup and delivery arrival confirmations, audit status history tracking, and a dedicated Driver Dashboard while preserving all seven approved business tables, existing API contracts, and the complete receiving inspection workflow. All 238 backend tests and 22 frontend tests pass cleanly at Alembic head `b8c4d2e1f03a`.
 
 ---
 
@@ -560,31 +561,54 @@ Phase 11 fully containerizes CampusCycle with Docker Compose. The frontend conta
 
 ---
 
-## Phase 12 – Testing, Documentation and Finalization: UPCOMING
+## Phase 12 – Driver Management & Assignment: COMPLETED
 
 ### Objective
 
-Verify and document the complete CampusCycle V1 application.
+Implement a secure, college-isolated driver management and assignment system integrated into existing transfer workflows and status tracking, preserving inventory integrity, existing role-based permissions, and the seven approved business tables.
 
-### Planned Tasks
+### Implemented Features
 
-- [ ] Run and resolve backend tests.
-- [ ] Run frontend tests.
-- [ ] Run integration tests.
-- [ ] Test authentication and authorization.
-- [ ] Test college-level data isolation.
-- [ ] Test inventory concurrency and reservation consistency.
-- [ ] Test donation workflows.
-- [ ] Test exchange workflows.
-- [ ] Test purchase enquiry workflows.
-- [ ] Test transfer and receipt workflows.
-- [ ] Test cancellation and dispute workflows.
-- [ ] Verify V1 workflows end to end.
-- [ ] Complete setup and API documentation.
-- [ ] Complete user-facing project documentation.
-- [ ] Review security and configuration.
-- [ ] Review Docker deployment readiness.
-- [ ] Finalize the GitHub repository.
+- [x] **Alembic Forward-Only Schema Migration (`b8c4d2e1f03a`):**
+  - Parented to `2d1946b08dd1`.
+  - Updated `users` table CHECK constraint `ck_users_role` to include `'driver'`: `role IN ('platform_admin', 'college_representative', 'driver')`.
+  - Updated `users` table CHECK constraint `ck_users_role_college` requiring `college_id IS NOT NULL` for drivers.
+  - Added optional contact telephone column `phone` (`String(30)`) on `users`.
+  - Added nullable foreign key `assigned_driver_user_id` on `transfers` referencing `users.id` with `ondelete='RESTRICT'`.
+  - Added index `ix_transfers_assigned_driver_user_id_status` on `('assigned_driver_user_id', 'status')`.
+  - Reversible migration tested with automated upgrade/downgrade round-trips; zero new tables created (all 7 approved tables preserved).
+- [x] **College Representative Driver Management APIs:**
+  - `POST /api/v1/colleges/me/drivers`: Create driver accounts with Argon2id password hashing, associated with the representative's verified college.
+  - `GET /api/v1/colleges/me/drivers`: List college drivers with active assignment counts and pagination.
+  - `GET /api/v1/colleges/me/drivers/{driver_id}`: Detail view of driver within the college.
+  - `PATCH /api/v1/colleges/me/drivers/{driver_id}`: Update permitted driver details (name, phone).
+  - `PATCH /api/v1/colleges/me/drivers/{driver_id}/status`: Activate or deactivate driver accounts; inactive drivers cannot receive new assignments.
+- [x] **Transfer Driver Assignment APIs:**
+  - `POST /api/v1/transfers/{transfer_id}/assign-driver`: Assign an active driver from the source college to an eligible transfer in `preparing` status. Supports explicit re-assignment.
+  - `DELETE /api/v1/transfers/{transfer_id}/assign-driver`: Remove driver assignment while transfer remains in `preparing` status.
+  - Every assignment and reassignment automatically records an audit entry in `transfer_status_history`.
+- [x] **Driver Portal & Operation APIs:**
+  - `GET /api/v1/driver/transfers`: Retrieve transfers assigned to the authenticated driver with status filtering and pagination.
+  - `GET /api/v1/driver/transfers/{transfer_id}`: Detailed view of assigned transfer; returns `404 Not Found` for transfers not assigned to the calling driver.
+  - `POST /api/v1/driver/transfers/{transfer_id}/pickup`: Driver confirms pickup when transfer is in `preparing` status, transitioning status to `dispatched`, updating `pickup_or_delivery_date`, and logging status history.
+  - `POST /api/v1/driver/transfers/{transfer_id}/deliver`: Driver confirms delivery arrival when transfer is in `dispatched` status, recording delivery notes in `transfer_status_history`. Prevents duplicate arrival confirmations.
+  - Preserves receiving college representative inspection and receipt verification workflow (`POST /transfers/{transfer_id}/receipt`).
+- [x] **Frontend Driver Dashboard & UI:**
+  - Added `isDriver` authentication context flag.
+  - Created `DriverDashboardView.jsx` with driver profile, KPI metrics (pending pickup, in transit, completed), status filter tabs, assigned transfer cards, and pickup/delivery confirmation modal dialogs.
+  - Created `DriverAssignmentModal.jsx` for college representatives to view driver availability and assign/reassign drivers from `TransfersView.jsx`.
+  - Added Campus Logistics Drivers management card to `CollegeSettingsView.jsx` allowing representatives to list drivers, view active job counts, add new drivers, and toggle active/inactive status.
+  - Added driver badge on `TransfersView.jsx` transfer cards.
+- [x] **Testing & Verification:**
+  - 15 comprehensive automated backend tests in `backend/tests/test_drivers.py` covering driver creation, listing, updates, activation/deactivation, unauthorized access, cross-college isolation, eligible/ineligible transfer assignments, inactive driver rejection, pickup/delivery confirmations, audit history, and inventory integrity.
+  - 9 automated frontend tests in `frontend/src/api/drivers.test.js` covering all driver and assignment API client endpoints.
+  - Total backend test suite: **238 passed** (100% passing across 11 test modules).
+  - Total frontend test suite: **22 passed** (100% passing across 3 test suites).
+  - Production build (`npm run build`) and linting (`oxlint`) cleanly verified.
+
+### Phase 12 Completion Boundary
+
+Phase 12 delivers complete driver management, transfer assignment, driver pickup/delivery interaction, and dedicated driver frontend interfaces. All 7 approved business tables are preserved with single Alembic head `b8c4d2e1f03a`. Receiving college representative inspection and dispute workflows are strictly preserved.
 
 ---
 

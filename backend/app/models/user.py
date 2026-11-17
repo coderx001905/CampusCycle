@@ -11,10 +11,10 @@ from app.models.base import Base
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("role IN ('platform_admin', 'college_representative')", name="ck_users_role"),
+        CheckConstraint("role IN ('platform_admin', 'college_representative', 'driver')", name="ck_users_role"),
         CheckConstraint(
             "(role = 'platform_admin' AND college_id IS NULL) OR "
-            "(role = 'college_representative' AND college_id IS NOT NULL)",
+            "(role IN ('college_representative', 'driver') AND college_id IS NOT NULL)",
             name="ck_users_role_college",
         ),
         Index("uq_users_email_lower", func.lower(column("email")), unique=True),
@@ -25,6 +25,7 @@ class User(Base):
     college_id: Mapped[int | None] = mapped_column(ForeignKey("colleges.id", ondelete="RESTRICT"))
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(30), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("1"))
@@ -64,6 +65,9 @@ class User(Base):
     )
     cancellation_requests: Mapped[list["Transfer"]] = relationship(
         back_populates="cancellation_requested_by", foreign_keys="Transfer.cancellation_requested_by_user_id"
+    )
+    assigned_transfers: Mapped[list["Transfer"]] = relationship(
+        back_populates="assigned_driver", foreign_keys="Transfer.assigned_driver_user_id"
     )
     transfer_history_entries: Mapped[list["TransferStatusHistory"]] = relationship(
         back_populates="changed_by"

@@ -1,4 +1,4 @@
-import apiClient from './client';
+import apiClient from './client.js';
 
 export const transfersApi = {
   async createTransfer(requestId, data) {
@@ -43,6 +43,16 @@ export const transfersApi = {
 
   async resolveDispute(transferId, data) {
     const res = await apiClient.post(`/transfers/${transferId}/dispute-resolution`, data);
+    return res.data;
+  },
+
+  async assignDriver(transferId, driverId) {
+    const res = await apiClient.post(`/transfers/${transferId}/assign-driver`, { driver_id: driverId });
+    return res.data;
+  },
+
+  async removeDriver(transferId) {
+    const res = await apiClient.delete(`/transfers/${transferId}/assign-driver`);
     return res.data;
   },
 };
